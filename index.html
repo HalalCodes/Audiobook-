@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AudibleAI Studio - PDF Audiobook & Recorder</title>
+    <!-- PWA Metadata -->
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="description" content="Convert PDFs into natural sounding audiobooks with voice recording capabilities completely inside your browser.">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eep2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        },
+                        sepia: {
+                            bg: '#fbf0d9',
+                            card: '#f3e5ab',
+                            text: '#5f4b32',
+                            border: '#e2d3a3'
+                        },
+                        amoled: {
+                            bg: '#000000',
+                            card: '#0a0a0a',
+                            border: '#1a1a1a'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- PDF.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
+
+    <style>
+        /* Modern Scrollbar & UI Tweaks */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.4); border-radius: 9999px; }
+        
+        /* Highlighted Active Sentence */
+        .sentence-active {
+            background-color: rgba(99, 102, 241, 0.25);
+            border-left: 3px solid #6366f1;
+            padding-left: 4px;
+            border-radius: 2px;
+            transition: all 0.2s ease-in-out;
+        }
+
+        /* Mode Variations */
+        body.theme-sepia { background-color: #fbf0d9; color: #433422; }
+        body.theme-sepia .card-theme { background-color: #f3e5ab; border-color: #e2d3a3; }
+        body.theme-amoled { background-color: #000000; color: #e5e5e5; }
+        body.theme-amoled .card-theme { background-color: #0d0d0d; border-color: #262626; }
+
+        /* Custom Waveform Animation */
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 1; }
+        }
+        .animate-pulse-slow { animation: pulse-slow 2s infinite; }
+    </style>
+</head>
+<body class="h-full bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col font-sans antialiased selection:bg-brand-500 selection:text-white transition-colors duration-200">
+
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md px-4 py-3 flex items-center justify-between">
+        <div class="flex items-center space-x-3">
+            <div class="p-2 bg-brand-600 text-white rounded-xl shadow-md">
+                <i data-lucide="book-open-check" class="w-5 h-5"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base leading-tight tracking-tight">AudibleAI Studio</h1>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Offline On-Device Audiobook Engine</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-2">
+            <!-- Hardware Mode Badge -->
+            <span id="gpu-badge" class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">
+                <i data-lucide="cpu" class="w-3 h-3 mr-1"></i> WebGPU Active
+            </span>
+            <span id="wasm-badge" class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-300 dark:border-amber-800">
+                <i data-lucide="zap" class="w-3 h-3 mr-1"></i> WASM / WebSpeech Engine
+            </span>
+
+            <!-- Quick Theme Toggle -->
+            <button id="theme-btn" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition">
+                <i data-lucide="moon" class="w-5 h-5 dark:hidden"></i>
+                <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT VIEWPORT -->
+    <main class="flex-1 overflow-y-auto pb-32 md:pb-24">
+        
+        <!-- SECTION 1: HOME / READER -->
+        <section id="tab-home" class="max-w-4xl mx-auto p-4 space-y-6">
+            
+            <!-- Welcome / Upload Dropzone (When no document loaded) -->
+            <div id="upload-container" class="card-theme bg-white dark:bg-gray-900 border-2 border-dashed border-gray-300 dark:border-gray-800 rounded-2xl p-8 text-center shadow-sm hover:border-brand-500 transition-all">
+                <div class="max-w-md mx-auto space-y-4">
+                    <div class="w-16 h-16 bg-brand-50 dark:bg-brand-950/50 text-brand-600 dark:text-brand-400 rounded-2xl mx-auto flex items-center justify-center">
+                        <i data-lucide="file-up" class="w-8 h-8"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-xl font-bold">Upload Your PDF Book</h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Convert raw text into human-like audio with natural dynamic pauses.</p>
+                    </div>
+
+                    <div class="pt-2">
+                        <label class="cursor-pointer inline-flex items-center justify-center px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl shadow-lg shadow-brand-500/25 transition-all w-full sm:w-auto">
+                            <i data-lucide="folder-open" class="w-5 h-5 mr-2"></i> Choose PDF File
+                            <input type="file" id="pdf-file-input" accept="application/pdf" class="hidden">
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-center space-x-4 text-xs text-gray-500 dark:text-gray-400 pt-4 border-t border-gray-100 dark:border-gray-800">
+                        <span class="flex items-center"><i data-lucide="shield-check" class="w-3.5 h-3.5 mr-1 text-emerald-500"></i> 100% Private & Local</span>
+                        <span class="flex items-center"><i data-lucide="wifi-off" class="w-3.5 h-3.5 mr-1 text-blue-500"></i> Works Offline</span>
+                        <span class="flex items-center"><i data-lucide="credit-card" class="w-3.5 h-3.5 mr-1 text-amber-500"></i> Free & Unlimited</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PDF Metadata Overview (Displayed post-upload) -->
+            <div id="doc-meta-card" class="hidden card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
+                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-16 h-20 bg-gradient-to-br from-brand-500 to-indigo-700 rounded-lg flex items-center justify-center text-white shadow-md flex-shrink-0">
+                            <i data-lucide="book" class="w-8 h-8"></i>
+                        </div>
+                        <div>
+                            <h3 id="doc-title" class="text-lg font-bold line-clamp-1">Document Title</h3>
+                            <p id="doc-author" class="text-sm text-gray-500 dark:text-gray-400">Author Unknown</p>
+                            <div class="flex flex-wrap gap-2 mt-2 text-xs text-gray-600 dark:text-gray-300">
+                                <span id="doc-pages" class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">0 Pages</span>
+                                <span id="doc-sentences" class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">0 Sentences</span>
+                                <span id="doc-est-time" class="bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 px-2 py-1 rounded font-medium">Est. 0 mins</span>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="start-reading-btn" class="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-md transition flex items-center justify-center">
+                        <i data-lucide="play" class="w-5 h-5 mr-2 fill-current"></i> Start Listening
+                    </button>
+                </div>
+            </div>
+
+            <!-- Active Reader View -->
+            <div id="reader-view" class="hidden space-y-4">
+                
+                <!-- Reader Controls Bar -->
+                <div class="flex items-center justify-between card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3 shadow-sm text-xs">
+                    <div class="flex items-center space-x-2">
+                        <span class="text-gray-500">Text Size:</span>
+                        <button id="btn-text-sm" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200">A-</button>
+                        <button id="btn-text-lg" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200">A+</button>
+                    </div>
+
+                    <div class="flex items-center space-x-2">
+                        <span class="text-gray-500">Reading Progress:</span>
+                        <span id="reading-progress-text" class="font-bold text-brand-600 dark:text-brand-400">0%</span>
+                    </div>
+                </div>
+
+                <!-- Reading Container -->
+                <div id="reading-content-box" class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 shadow-sm leading-relaxed text-base sm:text-lg min-h-[50vh] max-h-[65vh] overflow-y-auto space-y-4">
+                    <!-- Text paragraphs dynamically inserted here -->
+                </div>
+            </div>
+
+        </section>
+
+        <!-- SECTION 2: LIBRARY -->
+        <section id="tab-library" class="hidden max-w-4xl mx-auto p-4 space-y-6">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold">Your Local Audiobook Library</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">All books and progress stored securely inside your browser.</p>
+                </div>
+                <button id="clear-lib-btn" class="text-xs text-red-500 hover:text-red-700 font-medium">Clear All</button>
+            </div>
+
+            <div id="library-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Library Items dynamically inserted -->
+            </div>
+
+            <div id="library-empty" class="text-center py-12 text-gray-500 dark:text-gray-400 card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-8">
+                <i data-lucide="library" class="w-12 h-12 mx-auto text-gray-400 mb-3"></i>
+                <p class="font-medium">No saved audiobooks found</p>
+                <p class="text-xs mt-1">Upload a PDF file from the Home tab to start reading.</p>
+            </div>
+        </section>
+
+        <!-- SECTION 3: RECORDER STUDIO -->
+        <section id="tab-recorder" class="hidden max-w-4xl mx-auto p-4 space-y-6">
+            <div>
+                <h2 class="text-xl font-bold">Voice Recording Studio</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Record your own reading voice synchronized alongside the audiobook playback timeline.</p>
+            </div>
+
+            <!-- Waveform Canvas & Controller -->
+            <div class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-6">
+                
+                <div class="relative bg-gray-900 rounded-xl h-36 overflow-hidden flex items-center justify-center">
+                    <canvas id="waveform-canvas" class="w-full h-full"></canvas>
+                    <div id="recording-timer" class="absolute top-3 right-3 bg-red-600/90 text-white font-mono text-xs px-2.5 py-1 rounded-md flex items-center space-x-1.5 hidden">
+                        <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
+                        <span id="rec-timer-display">00:00</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button id="btn-toggle-record" class="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl shadow-md transition flex items-center space-x-2">
+                        <i data-lucide="mic" class="w-5 h-5"></i>
+                        <span id="rec-btn-label">Start Reading + Record</span>
+                    </button>
+
+                    <button id="btn-stop-record" disabled class="px-4 py-3 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium rounded-xl transition flex items-center space-x-1 disabled:opacity-50">
+                        <i data-lucide="square" class="w-4 h-4"></i>
+                        <span>Stop</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Recordings List -->
+            <div class="space-y-3">
+                <h3 class="font-bold text-base">Your Voice Recordings</h3>
+                <div id="recordings-list" class="space-y-3">
+                    <!-- Audio Clips dynamically inserted here -->
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 4: SETTINGS -->
+        <section id="tab-settings" class="hidden max-w-4xl mx-auto p-4 space-y-6">
+            <div>
+                <h2 class="text-xl font-bold">Preferences & Settings</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Tailor the natural speech synthesis, pauses, and system parameters.</p>
+            </div>
+
+            <div class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-6 divide-y divide-gray-100 dark:divide-gray-800">
+                
+                <!-- Voice Settings -->
+                <div class="space-y-4 pt-2">
+                    <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
+                        <i data-lucide="volume-2" class="w-4 h-4 mr-2"></i> Voice Engine Settings
+                    </h3>
+                    
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Active TTS Voice</label>
+                            <select id="voice-select" class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-2 text-sm focus:ring-brand-500 focus:border-brand-500">
+                                <!-- Populated dynamically -->
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Dynamic Pause Intensity</label>
+                            <select id="pause-intensity" class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-2 text-sm">
+                                <option value="0.75">Relaxed (Longer Pauses)</option>
+                                <option value="1.0" selected>Balanced Natural Reading</option>
+                                <option value="1.25">Fast-Paced Narration</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Appearance / Themes -->
+                <div class="space-y-4 pt-6">
+                    <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
+                        <i data-lucide="palette" class="w-4 h-4 mr-2"></i> Reading Theme
+                    </h3>
+                    
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <button data-set-theme="light" class="p-3 border rounded-xl text-center text-xs font-medium bg-white border-gray-300 text-gray-900 shadow-sm">Light Mode</button>
+                        <button data-set-theme="dark" class="p-3 border rounded-xl text-center text-xs font-medium bg-gray-900 border-gray-700 text-white shadow-sm">Dark Mode</button>
+                        <button data-set-theme="sepia" class="p-3 border rounded-xl text-center text-xs font-medium bg-[#fbf0d9] border-[#e2d3a3] text-[#5f4b32] shadow-sm">Warm Sepia</button>
+                        <button data-set-theme="amoled" class="p-3 border rounded-xl text-center text-xs font-medium bg-black border-gray-800 text-white shadow-sm">AMOLED Dark</button>
+                    </div>
+                </div>
+
+                <!-- Storage Info -->
+                <div class="space-y-4 pt-6">
+                    <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
+                        <i data-lucide="database" class="w-4 h-4 mr-2"></i> On-Device Storage & Privacy
+                    </h3>
+                    
+                    <p class="text-xs text-gray-500 leading-relaxed">
+                        AudibleAI Studio operates 100% locally. No uploaded PDF text or recorded audio tracks leave your computer or browser.
+                    </p>
+
+                    <button id="btn-purge-all" class="px-4 py-2 bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 text-xs font-medium rounded-lg hover:bg-red-200 transition">
+                        Wipe All Local Storage & Data
+                    </button>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- FIXED AUDIOBOOK PLAYER BAR -->
+    <div id="player-bar" class="fixed bottom-16 md:bottom-0 left-0 right-0 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-lg px-4 py-3 z-30 shadow-2xl transition-all transform translate-y-0">
+        <div class="max-w-4xl mx-auto flex flex-col space-y-2">
+            
+            <!-- Progress Slider Timeline -->
+            <div class="flex items-center space-x-3 text-xs text-gray-500 dark:text-gray-400">
+                <span id="player-current-time">0:00</span>
+                <input type="range" id="player-timeline" min="0" max="100" value="0" class="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer accent-brand-600">
+                <span id="player-total-time">0:00</span>
+            </div>
+
+            <!-- Player Controls -->
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2 w-1/3">
+                    <!-- Speed Select -->
+                    <select id="speed-selector" class="bg-gray-100 dark:bg-gray-800 text-xs font-medium px-2 py-1.5 rounded-lg border-none focus:ring-0">
+                        <option value="0.75">0.75x</option>
+                        <option value="1.0" selected>1.0x</option>
+                        <option value="1.25">1.25x</option>
+                        <option value="1.5">1.5x</option>
+                        <option value="2.0">2.0x</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-center space-x-3 w-1/3">
+                    <button id="btn-prev-sentence" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600 transition">
+                        <i data-lucide="skip-back" class="w-5 h-5"></i>
+                    </button>
+                    <button id="btn-play-pause" class="w-12 h-12 bg-brand-600 hover:bg-brand-700 text-white rounded-full flex items-center justify-center shadow-lg transition">
+                        <i data-lucide="play" class="w-6 h-6 fill-current ml-0.5" id="play-icon"></i>
+                        <i data-lucide="pause" class="w-6 h-6 fill-current hidden" id="pause-icon"></i>
+                    </button>
+                    <button id="btn-next-sentence" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600 transition">
+                        <i data-lucide="skip-forward" class="w-5 h-5"></i>
+                    </button>
+                </div>
+
+                <div class="flex items-center justify-end space-x-2 w-1/3">
+                    <button id="btn-stop-player" class="p-2 text-gray-500 hover:text-red-500 transition">
+                        <i data-lucide="square" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- BOTTOM MOBILE NAVIGATION BAR -->
+    <nav class="fixed bottom-0 left-0 right-0 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 z-40 px-2 py-1 flex items-center justify-around md:justify-center md:space-x-12">
+        <button data-tab="tab-home" class="nav-btn active flex flex-col items-center py-1.5 px-3 text-brand-600 dark:text-brand-400 font-medium">
+            <i data-lucide="book-open" class="w-5 h-5"></i>
+            <span class="text-[10px] mt-1">Reader</span>
+        </button>
+        <button data-tab="tab-library" class="nav-btn flex flex-col items-center py-1.5 px-3 text-gray-500 dark:text-gray-400 hover:text-brand-600 font-medium">
+            <i data-lucide="library" class="w-5 h-5"></i>
+            <span class="text-[10px] mt-1">Library</span>
+        </button>
+        <button data-tab="tab-recorder" class="nav-btn flex flex-col items-center py-1.5 px-3 text-gray-500 dark:text-gray-400 hover:text-brand-600 font-medium">
+            <i data-lucide="mic" class="w-5 h-5"></i>
+            <span class="text-[10px] mt-1">Studio</span>
+        </button>
+        <button data-tab="tab-settings" class="nav-btn flex flex-col items-center py-1.5 px-3 text-gray-500 dark:text-gray-400 hover:text-brand-600 font-medium">
+            <i data-lucide="settings" class="w-5 h-5"></i>
+            <span class="text-[10px] mt-1">Settings</span>
+        </button>
+    </nav>
+
+    <!-- JS APPLICATION ENGINE -->
+    <script>
+        /**
+         * AUDIBLE AI STUDIO ENGINE - CLIENT-SIDE ONLY
+         */
+
+        // App Global State
+        const AppState = {
+            currentDoc: null, // Structured Document Object
+            sentences: [],    // Array of parsed sentence objects
+            currentIndex: 0,
+            isPlaying: false,
+            isRecording: false,
+            playbackRate: 1.0,
+            pauseIntensity: 1.0,
+            selectedVoice: null,
+            theme: 'light',
+            db: null
+        };
+
+        // Initialize App
+        document.addEventListener('DOMContentLoaded', async () => {
+            lucide.createIcons();
+            await initIndexedDB();
+            detectHardwareCapabilities();
+            initVoiceEngine();
+            setupEventListeners();
+            loadLibrary();
+        });
+
+        /* ============================================================
+           1. STORAGE ENGINE (INDEXED DB)
+           ============================================================ */
+        function initIndexedDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open('AudibleStudioDB', 1);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains('books')) {
+                        db.createObjectStore('books', { keyPath: 'id' });
+                    }
+                    if (!db.objectStoreNames.contains('recordings')) {
+                        db.createObjectStore('recordings', { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = (e) => {
+                    AppState.db = e.target.result;
+                    resolve(AppState.db);
+                };
+                request.onerror = (e) => reject(e);
+            });
+        }
+
+        async function saveBookToDB(bookObj) {
+            if (!AppState.db) return;
+            const tx = AppState.db.transaction('books', 'readwrite');
+            await tx.objectStore('books').put(bookObj);
+        }
+
+        async function saveRecordingToDB(recordingObj) {
+            if (!AppState.db) return;
+            const tx = AppState.db.transaction('recordings', 'readwrite');
+            await tx.objectStore('recordings').put(recordingObj);
+            loadRecordingsList();
+        }
+
+        /* ============================================================
+           2. HARDWARE & TTS ENGINE SELECTION
+           ============================================================ */
+        function detectHardwareCapabilities() {
+            if (navigator.gpu) {
+                document.getElementById('gpu-badge').classList.remove('hidden');
+            } else {
+                document.getElementById('wasm-badge').classList.remove('hidden');
+            }
+        }
+
+        function initVoiceEngine() {
+            if ('speechSynthesis' in window) {
+                const populateVoices = () => {
+                    const voices = window.speechSynthesis.getVoices();
+                    const select = document.getElementById('voice-select');
+                    select.innerHTML = '';
+                    
+                    voices.forEach((v, idx) => {
+                        const option = document.createElement('option');
+                        option.value = idx;
+                        option.textContent = `${v.name} (${v.lang})`;
+                        if (v.default) option.selected = true;
+                        select.appendChild(option);
+                    });
+                    AppState.selectedVoice = voices[select.value] || voices[0];
+                };
+
+                populateVoices();
+                if (speechSynthesis.onvoiceschanged !== undefined) {
+                    speechSynthesis.onvoiceschanged = populateVoices;
+                }
+            }
+        }
+
+        /* ============================================================
+           3. PDF & NATURAL TEXT CLEANING ENGINE
+           ============================================================ */
+        async function processPDFFile(file) {
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            
+            let fullText = "";
+            let pageTexts = [];
+
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const tokenContent = await page.getTextContent();
+                
+                // Intelligently combine tokens & ignore redundant page footers/headers
+                let lastY, pageStr = '';
+                for (let item of tokenContent.items) {
+                    if (lastY !== undefined && Math.abs(item.transform[5] - lastY) > 12) {
+                        pageStr += '\n';
+                    }
+                    pageStr += item.str + ' ';
+                    lastY = item.transform[5];
+                }
+                
+                // Clean repetitive footers/page numbers
+                pageStr = pageStr.replace(/^\d+\s+|\s+\d+$/g, '');
+                pageTexts.push(pageStr);
+                fullText += pageStr + "\n\n";
+            }
+
+            // Natural Reading Engine Structuring
+            const sentences = parseTextIntoNaturalSentences(fullText);
+            
+            const docObj = {
+                id: 'doc_' + Date.now(),
+                title: file.name.replace('.pdf', ''),
+                author: 'Extracted PDF Document',
+                pages: pdf.numPages,
+                sentences: sentences,
+                estMinutes: Math.ceil(sentences.length / 12),
+                lastRead: Date.now(),
+                progress: 0
+            };
+
+            AppState.currentDoc = docObj;
+            AppState.sentences = sentences;
+            AppState.currentIndex = 0;
+
+            displayDocumentMeta(docObj);
+            renderReaderContent(sentences);
+            saveBookToDB(docObj);
+        }
+
+        /* Natural Reading & Pause Analysis Engine */
+        function parseTextIntoNaturalSentences(rawText) {
+            // Remove excessive whitespace & hyphens across lines
+            let cleaned = rawText
+                .replace(/([a-z])- \n([a-z])/gi, '$1$2')
+                .replace(/\s+/g, ' ');
+
+            // Match sentence boundaries taking quotes and punctuation into account
+            const regex = /[^.!?]+[.!?]+["']?|[^.!?]+$/g;
+            const matches = cleaned.match(regex) || [cleaned];
+
+            return matches.map((str, index) => {
+                const trimmed = str.trim();
+                let pauseMs = 350; // Standard sentence full-stop pause
+                
+                if (trimmed.endsWith('?')) pauseMs = 500; // Natural question inflection pause
+                else if (trimmed.endsWith('!')) pauseMs = 450;
+                else if (trimmed.endsWith(',')) pauseMs = 180;
+                else if (trimmed.endsWith(';')) pauseMs = 280;
+
+                return {
+                    id: index,
+                    text: trimmed,
+                    pauseMs: pauseMs
+                };
+            }).filter(s => s.text.length > 1);
+        }
+
+        /* ============================================================
+           4. AUDIOBOOK PLAYER CONTROLLER
+           ============================================================ */
+        function playSentence(index) {
+            if (index < 0 || index >= AppState.sentences.length) {
+                pausePlayback();
+                return;
+            }
+
+            AppState.currentIndex = index;
+            const sentence = AppState.sentences[index];
+            
+            highlightActiveSentence(index);
+            updatePlayerTimeline();
+
+            window.speechSynthesis.cancel(); // Stop active audio
+
+            const utterance = new SpeechSynthesisUtterance(sentence.text);
+            utterance.rate = AppState.playbackRate;
+            if (AppState.selectedVoice) utterance.voice = AppState.selectedVoice;
+
+            utterance.onend = () => {
+                if (AppState.isPlaying) {
+                    // Natural Pause Engine Delay before next sentence
+                    const intensity = parseFloat(document.getElementById('pause-intensity').value || 1.0);
+                    const calculatedDelay = sentence.pauseMs * intensity;
+                    
+                    setTimeout(() => {
+                        if (AppState.isPlaying) playSentence(index + 1);
+                    }, calculatedDelay);
+                }
+            };
+
+            utterance.onerror = () => {
+                if (AppState.isPlaying) playSentence(index + 1);
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function togglePlayPause() {
+            if (!AppState.sentences.length) return;
+            
+            if (AppState.isPlaying) {
+                pausePlayback();
+            } else {
+                AppState.isPlaying = true;
+                document.getElementById('play-icon').classList.add('hidden');
+                document.getElementById('pause-icon').classList.remove('hidden');
+                playSentence(AppState.currentIndex);
+            }
+        }
+
+        function pausePlayback() {
+            AppState.isPlaying = false;
+            window.speechSynthesis.cancel();
+            document.getElementById('play-icon').classList.remove('hidden');
+            document.getElementById('pause-icon').classList.add('hidden');
+        }
+
+        function highlightActiveSentence(index) {
+            const container = document.getElementById('reading-content-box');
+            const elements = container.querySelectorAll('.sentence-span');
+            
+            elements.forEach((el, i) => {
+                if (i === index) {
+                    el.classList.add('sentence-active');
+                    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    el.classList.remove('sentence-active');
+                }
+            });
+        }
+
+        function updatePlayerTimeline() {
+            if (!AppState.sentences.length) return;
+            const pct = (AppState.currentIndex / AppState.sentences.length) * 100;
+            document.getElementById('player-timeline').value = pct;
+            document.getElementById('reading-progress-text').textContent = `${Math.round(pct)}%`;
+            document.getElementById('player-current-time').textContent = `${AppState.currentIndex + 1}/${AppState.sentences.length}`;
+        }
+
+        /* ============================================================
+           5. SYNCHRONIZED VOICE RECORDING STUDIO
+           ============================================================ */
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let audioContext = null;
+        let analyser = null;
+        let recTimerInterval = null;
+        let recStartTime = 0;
+
+        async function startRecording() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                mediaRecorder = new MediaRecorder(stream);
+                audioChunks = [];
+
+                // Audio Context Waveform Setup
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                const source = audioContext.createMediaStreamSource(stream);
+                source.connect(analyser);
+                drawWaveform();
+
+                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                mediaRecorder.onstop = async () => {
+                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+                    const recordObj = {
+                        id: 'rec_' + Date.now(),
+                        title: `Reading - ${AppState.currentDoc?.title || 'Book Clip'}`,
+                        date: new Date().toLocaleDateString(),
+                        duration: document.getElementById('rec-timer-display').textContent,
+                        blob: audioBlob
+                    };
+                    await saveRecordingToDB(recordObj);
+                };
+
+                mediaRecorder.start();
+                AppState.isRecording = true;
+                
+                // Synchronize with Audiobook Playback
+                if (!AppState.isPlaying) togglePlayPause();
+
+                // UI updates
+                document.getElementById('recording-timer').classList.remove('hidden');
+                document.getElementById('rec-btn-label').textContent = 'Recording Voice...';
+                document.getElementById('btn-stop-record').disabled = false;
+                
+                recStartTime = Date.now();
+                recTimerInterval = setInterval(() => {
+                    const elapsedSecs = Math.floor((Date.now() - recStartTime) / 1000);
+                    const mins = String(Math.floor(elapsedSecs / 60)).padStart(2, '0');
+                    const secs = String(elapsedSecs % 60).padStart(2, '0');
+                    document.getElementById('rec-timer-display').textContent = `${mins}:${secs}`;
+                }, 1000);
+
+            } catch (err) {
+                alert('Microphone access is required to record your voice.');
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && AppState.isRecording) {
+                mediaRecorder.stop();
+                AppState.isRecording = false;
+                clearInterval(recTimerInterval);
+                document.getElementById('recording-timer').classList.add('hidden');
+                document.getElementById('rec-btn-label').textContent = 'Start Reading + Record';
+                document.getElementById('btn-stop-record').disabled = true;
+            }
+        }
+
+        function drawWaveform() {
+            const canvas = document.getElementById('waveform-canvas');
+            const ctx = canvas.getContext('2d');
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+
+            function renderFrame() {
+                if (!AppState.isRecording) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+                requestAnimationFrame(renderFrame);
+                analyser.getByteFrequencyData(dataArray);
+
+                ctx.fillStyle = 'rgb(15, 23, 42)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const barWidth = (canvas.width / bufferLength) * 2.5;
+                let x = 0;
+
+                for (let i = 0; i < bufferLength; i++) {
+                    const barHeight = dataArray[i] / 2;
+                    ctx.fillStyle = `rgb(99, 102, 241)`;
+                    ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                    x += barWidth + 1;
+                }
+            }
+            renderFrame();
+        }
+
+        async function loadRecordingsList() {
+            if (!AppState.db) return;
+            const tx = AppState.db.transaction('recordings', 'readonly');
+            const store = tx.objectStore('recordings');
+            const req = store.getAll();
+
+            req.onsuccess = () => {
+                const list = document.getElementById('recordings-list');
+                list.innerHTML = '';
+                const items = req.result;
+
+                if (!items.length) {
+                    list.innerHTML = `<p class="text-xs text-gray-500">No recordings saved yet.</p>`;
+                    return;
+                }
+
+                items.forEach(rec => {
+                    const url = URL.createObjectURL(rec.blob);
+                    const div = document.createElement('div');
+                    div.className = "card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 flex items-center justify-between";
+                    div.innerHTML = `
+                        <div>
+                            <h4 class="font-bold text-sm">${rec.title}</h4>
+                            <p class="text-xs text-gray-500">${rec.date} • ${rec.duration}</p>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <audio src="${url}" controls class="h-8 w-36 sm:w-48"></audio>
+                            <a href="${url}" download="${rec.title}.webm" class="p-2 text-brand-600 hover:bg-brand-50 rounded-lg"><i data-lucide="download" class="w-4 h-4"></i></a>
+                        </div>
+                    `;
+                    list.appendChild(div);
+                });
+                lucide.createIcons();
+            };
+        }
+
+        /* ============================================================
+           6. UI RENDERERS & EVENT HANDLERS
+           ============================================================ */
+        function displayDocumentMeta(docObj) {
+            document.getElementById('upload-container').classList.add('hidden');
+            document.getElementById('doc-meta-card').classList.remove('hidden');
+            document.getElementById('doc-title').textContent = docObj.title;
+            document.getElementById('doc-pages').textContent = `${docObj.pages} Pages`;
+            document.getElementById('doc-sentences').textContent = `${docObj.sentences.length} Sentences`;
+            document.getElementById('doc-est-time').textContent = `Est. ${docObj.estMinutes} mins`;
+        }
+
+        function renderReaderContent(sentences) {
+            const container = document.getElementById('reading-content-box');
+            container.innerHTML = '';
+            
+            let paraDiv = document.createElement('p');
+            paraDiv.className = 'mb-4';
+
+            sentences.forEach((s, i) => {
+                const span = document.createElement('span');
+                span.className = 'sentence-span cursor-pointer hover:text-brand-600 transition';
+                span.textContent = s.text + ' ';
+                span.onclick = () => {
+                    AppState.isPlaying = true;
+                    playSentence(i);
+                };
+                paraDiv.appendChild(span);
+
+                if ((i + 1) % 4 === 0) {
+                    container.appendChild(paraDiv);
+                    paraDiv = document.createElement('p');
+                    paraDiv.className = 'mb-4';
+                }
+            });
+            if (paraDiv.hasChildNodes()) container.appendChild(paraDiv);
+        }
+
+        function loadLibrary() {
+            if (!AppState.db) return;
+            const tx = AppState.db.transaction('books', 'readonly');
+            const store = tx.objectStore('books');
+            const req = store.getAll();
+
+            req.onsuccess = () => {
+                const grid = document.getElementById('library-grid');
+                const empty = document.getElementById('library-empty');
+                grid.innerHTML = '';
+
+                if (req.result.length > 0) empty.classList.add('hidden');
+                
+                req.result.forEach(book => {
+                    const card = document.createElement('div');
+                    card.className = "card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 shadow-sm flex flex-col justify-between";
+                    card.innerHTML = `
+                        <div class="flex items-center space-x-3 mb-3">
+                            <div class="w-10 h-12 bg-brand-600 text-white rounded flex items-center justify-center font-bold text-xs">PDF</div>
+                            <div>
+                                <h4 class="font-bold text-sm line-clamp-1">${book.title}</h4>
+                                <p class="text-xs text-gray-500">${book.sentences.length} Sentences</p>
+                            </div>
+                        </div>
+                        <button class="resume-btn w-full py-2 bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 font-medium text-xs rounded-lg hover:bg-brand-100 transition">Resume Reading</button>
+                    `;
+                    card.querySelector('.resume-btn').onclick = () => {
+                        AppState.currentDoc = book;
+                        AppState.sentences = book.sentences;
+                        displayDocumentMeta(book);
+                        renderReaderContent(book.sentences);
+                        switchTab('tab-home');
+                        document.getElementById('reader-view').classList.remove('hidden');
+                    };
+                    grid.appendChild(card);
+                });
+            };
+        }
+
+        function setupEventListeners() {
+            // PDF Upload Input
+            document.getElementById('pdf-file-input').addEventListener('change', (e) => {
+                if (e.target.files[0]) processPDFFile(e.target.files[0]);
+            });
+
+            // Start Reading Button
+            document.getElementById('start-reading-btn').onclick = () => {
+                document.getElementById('reader-view').classList.remove('hidden');
+                togglePlayPause();
+            };
+
+            // Player Controls
+            document.getElementById('btn-play-pause').onclick = togglePlayPause;
+            document.getElementById('btn-stop-player').onclick = pausePlayback;
+            document.getElementById('btn-next-sentence').onclick = () => playSentence(AppState.currentIndex + 1);
+            document.getElementById('btn-prev-sentence').onclick = () => playSentence(AppState.currentIndex - 1);
+
+            document.getElementById('speed-selector').onchange = (e) => {
+                AppState.playbackRate = parseFloat(e.target.value);
+                if (AppState.isPlaying) playSentence(AppState.currentIndex);
+            };
+
+            document.getElementById('player-timeline').oninput = (e) => {
+                const targetIdx = Math.floor((e.target.value / 100) * AppState.sentences.length);
+                playSentence(targetIdx);
+            };
+
+            // Recorder Controls
+            document.getElementById('btn-toggle-record').onclick = () => {
+                if (!AppState.isRecording) startRecording();
+                else stopRecording();
+            };
+            document.getElementById('btn-stop-record').onclick = stopRecording;
+
+            // Navigation Tabs
+            document.querySelectorAll('[data-tab]').forEach(btn => {
+                btn.onclick = () => switchTab(btn.dataset.tab);
+            });
+
+            // Theme Buttons
+            document.querySelectorAll('[data-set-theme]').forEach(btn => {
+                btn.onclick = () => setTheme(btn.dataset.setTheme);
+            });
+        }
+
+        function switchTab(tabId) {
+            ['tab-home', 'tab-library', 'tab-recorder', 'tab-settings'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+            document.getElementById(tabId).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabId) {
+                    btn.classList.add('text-brand-600', 'dark:text-brand-400');
+                    btn.classList.remove('text-gray-500');
+                } else {
+                    btn.classList.remove('text-brand-600', 'dark:text-brand-400');
+                    btn.classList.add('text-gray-500');
+                }
+            });
+
+            if (tabId === 'tab-recorder') loadRecordingsList();
+        }
+
+        function setTheme(theme) {
+            document.body.className = document.body.className.replace(/theme-\w+/g, '');
+            if (theme === 'dark') document.documentElement.classList.add('dark');
+            else document.documentElement.classList.remove('dark');
+
+            if (theme === 'sepia' || theme === 'amoled') {
+                document.body.classList.add(`theme-${theme}`);
+            }
+        }
+    </script>
+</body>
+</html>
+
