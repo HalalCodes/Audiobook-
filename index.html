@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>AudibleAI Studio - PDF Audiobook & Recorder</title>
-    <!-- PWA Metadata -->
-    <meta name="theme-color" content="#4f46e5">
-    <meta name="description" content="Convert PDFs into natural sounding audiobooks with voice recording capabilities completely inside your browser.">
+    <title>AudibleAI Studio - Streaming PDF Audiobook Engine</title>
     
+    <!-- PWA & Theme Metadata -->
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="description" content="Production-grade, client-side streaming PDF audiobook player with voice recording capabilities.">
+
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -17,7 +18,7 @@
                 extend: {
                     colors: {
                         brand: {
-                            50: '#eep2ff',
+                            50: '#eef2ff',
                             100: '#e0e7ff',
                             500: '#6366f1',
                             600: '#4f46e5',
@@ -31,8 +32,8 @@
                         },
                         amoled: {
                             bg: '#000000',
-                            card: '#0a0a0a',
-                            border: '#1a1a1a'
+                            card: '#0d0d0d',
+                            border: '#262626'
                         }
                     }
                 }
@@ -42,66 +43,61 @@
 
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    
-    <!-- PDF.js CDN -->
+
+    <!-- PDF.js Engine CDN -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script>
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
     </script>
 
     <style>
-        /* Modern Scrollbar & UI Tweaks */
+        /* Custom UI Tweaks & Scrollbars */
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: rgba(156, 163, 175, 0.4); border-radius: 9999px; }
         
-        /* Highlighted Active Sentence */
+        /* Highlighted Sentence Styling */
         .sentence-active {
             background-color: rgba(99, 102, 241, 0.25);
             border-left: 3px solid #6366f1;
-            padding-left: 4px;
-            border-radius: 2px;
+            padding-left: 6px;
+            border-radius: 4px;
             transition: all 0.2s ease-in-out;
         }
 
-        /* Mode Variations */
+        /* Reading Theme Classes */
         body.theme-sepia { background-color: #fbf0d9; color: #433422; }
         body.theme-sepia .card-theme { background-color: #f3e5ab; border-color: #e2d3a3; }
         body.theme-amoled { background-color: #000000; color: #e5e5e5; }
         body.theme-amoled .card-theme { background-color: #0d0d0d; border-color: #262626; }
 
-        /* Custom Waveform Animation */
-        @keyframes pulse-slow {
-            0%, 100% { transform: scale(1); opacity: 0.8; }
-            50% { transform: scale(1.05); opacity: 1; }
-        }
-        .animate-pulse-slow { animation: pulse-slow 2s infinite; }
+        /* Slide & Bottom Sheet Animations */
+        .slide-up { transform: translateY(0); opacity: 1; }
+        .slide-down { transform: translateY(100%); opacity: 0; }
+        .transition-transform-ease { transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease; }
     </style>
 </head>
 <body class="h-full bg-gray-50 text-gray-900 dark:bg-gray-950 dark:text-gray-100 flex flex-col font-sans antialiased selection:bg-brand-500 selection:text-white transition-colors duration-200">
 
     <!-- TOP HEADER -->
-    <header class="sticky top-0 z-40 w-full border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md px-4 py-3 flex items-center justify-between">
+    <header class="sticky top-0 z-30 w-full border-b border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-md px-4 py-3 flex items-center justify-between">
         <div class="flex items-center space-x-3">
             <div class="p-2 bg-brand-600 text-white rounded-xl shadow-md">
-                <i data-lucide="book-open-check" class="w-5 h-5"></i>
+                <i data-lucide="headphones" class="w-5 h-5"></i>
             </div>
             <div>
                 <h1 class="font-bold text-base leading-tight tracking-tight">AudibleAI Studio</h1>
-                <p class="text-xs text-gray-500 dark:text-gray-400">Offline On-Device Audiobook Engine</p>
+                <p class="text-xs text-gray-500 dark:text-gray-400">Streaming PDF Audiobook Engine</p>
             </div>
         </div>
 
         <div class="flex items-center space-x-2">
-            <!-- Hardware Mode Badge -->
-            <span id="gpu-badge" class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">
-                <i data-lucide="cpu" class="w-3 h-3 mr-1"></i> WebGPU Active
-            </span>
-            <span id="wasm-badge" class="hidden md:inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-400 border border-amber-300 dark:border-amber-800">
-                <i data-lucide="zap" class="w-3 h-3 mr-1"></i> WASM / WebSpeech Engine
+            <!-- Hardware Mode Indicator -->
+            <span id="hw-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">
+                <i data-lucide="cpu" class="w-3 h-3 mr-1"></i> Client-Side AI
             </span>
 
-            <!-- Quick Theme Toggle -->
+            <!-- Dark / Theme Toggle -->
             <button id="theme-btn" class="p-2 rounded-lg text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition">
                 <i data-lucide="moon" class="w-5 h-5 dark:hidden"></i>
                 <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
@@ -109,41 +105,40 @@
         </div>
     </header>
 
-    <!-- MAIN CONTENT VIEWPORT -->
-    <main class="flex-1 overflow-y-auto pb-32 md:pb-24">
+    <!-- MAIN VIEWPORT -->
+    <main class="flex-1 overflow-y-auto pb-32">
         
-        <!-- SECTION 1: HOME / READER -->
+        <!-- SECTION 1: MAIN READER / UPLOADER -->
         <section id="tab-home" class="max-w-4xl mx-auto p-4 space-y-6">
             
-            <!-- Welcome / Upload Dropzone (When no document loaded) -->
+            <!-- Upload Dropzone (When No Book Loaded) -->
             <div id="upload-container" class="card-theme bg-white dark:bg-gray-900 border-2 border-dashed border-gray-300 dark:border-gray-800 rounded-2xl p-8 text-center shadow-sm hover:border-brand-500 transition-all">
                 <div class="max-w-md mx-auto space-y-4">
                     <div class="w-16 h-16 bg-brand-50 dark:bg-brand-950/50 text-brand-600 dark:text-brand-400 rounded-2xl mx-auto flex items-center justify-center">
                         <i data-lucide="file-up" class="w-8 h-8"></i>
                     </div>
                     <div>
-                        <h2 class="text-xl font-bold">Upload Your PDF Book</h2>
-                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Convert raw text into human-like audio with natural dynamic pauses.</p>
+                        <h2 class="text-xl font-bold">Open PDF Book</h2>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Streaming page extraction converts large PDFs into natural speech immediately.</p>
                     </div>
 
                     <div class="pt-2">
                         <label class="cursor-pointer inline-flex items-center justify-center px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl shadow-lg shadow-brand-500/25 transition-all w-full sm:w-auto">
-                            <i data-lucide="folder-open" class="w-5 h-5 mr-2"></i> Choose PDF File
+                            <i data-lucide="folder-open" class="w-5 h-5 mr-2"></i> Select PDF File
                             <input type="file" id="pdf-file-input" accept="application/pdf" class="hidden">
                         </label>
                     </div>
 
                     <div class="flex items-center justify-center space-x-4 text-xs text-gray-500 dark:text-gray-400 pt-4 border-t border-gray-100 dark:border-gray-800">
-                        <span class="flex items-center"><i data-lucide="shield-check" class="w-3.5 h-3.5 mr-1 text-emerald-500"></i> 100% Private & Local</span>
-                        <span class="flex items-center"><i data-lucide="wifi-off" class="w-3.5 h-3.5 mr-1 text-blue-500"></i> Works Offline</span>
-                        <span class="flex items-center"><i data-lucide="credit-card" class="w-3.5 h-3.5 mr-1 text-amber-500"></i> Free & Unlimited</span>
+                        <span class="flex items-center"><i data-lucide="zap" class="w-3.5 h-3.5 mr-1 text-amber-500"></i> Streaming Bootstrap</span>
+                        <span class="flex items-center"><i data-lucide="shield-check" class="w-3.5 h-3.5 mr-1 text-emerald-500"></i> 100% On-Device</span>
                     </div>
                 </div>
             </div>
 
-            <!-- PDF Metadata Overview (Displayed post-upload) -->
-            <div id="doc-meta-card" class="hidden card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm">
-                <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <!-- PDF Status & Preparation Dashboard -->
+            <div id="doc-dashboard" class="hidden card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-6">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                     <div class="flex items-center space-x-4">
                         <div class="w-16 h-20 bg-gradient-to-br from-brand-500 to-indigo-700 rounded-lg flex items-center justify-center text-white shadow-md flex-shrink-0">
                             <i data-lucide="book" class="w-8 h-8"></i>
@@ -152,77 +147,95 @@
                             <h3 id="doc-title" class="text-lg font-bold line-clamp-1">Document Title</h3>
                             <p id="doc-author" class="text-sm text-gray-500 dark:text-gray-400">Author Unknown</p>
                             <div class="flex flex-wrap gap-2 mt-2 text-xs text-gray-600 dark:text-gray-300">
-                                <span id="doc-pages" class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">0 Pages</span>
-                                <span id="doc-sentences" class="bg-gray-100 dark:bg-gray-800 px-2 py-1 rounded">0 Sentences</span>
-                                <span id="doc-est-time" class="bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 px-2 py-1 rounded font-medium">Est. 0 mins</span>
+                                <span id="doc-total-pages" class="bg-gray-100 dark:bg-gray-800 px-2.5 py-1 rounded-md font-medium">0 Pages</span>
+                                <span id="doc-ready-chunks" class="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 px-2.5 py-1 rounded-md font-medium">0 Chunks Ready</span>
                             </div>
                         </div>
                     </div>
-                    <button id="start-reading-btn" class="w-full sm:w-auto px-6 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-md transition flex items-center justify-center">
-                        <i data-lucide="play" class="w-5 h-5 mr-2 fill-current"></i> Start Listening
+
+                    <!-- Main Action Button -->
+                    <button id="start-listening-btn" disabled class="w-full md:w-auto px-8 py-4 bg-gray-300 text-gray-600 font-bold rounded-xl transition flex items-center justify-center space-x-2 shadow-md cursor-not-allowed">
+                        <i data-lucide="loader-2" class="w-5 h-5 animate-spin" id="start-btn-spinner"></i>
+                        <span id="start-btn-label">Bootstrap Preparing...</span>
                     </button>
+                </div>
+
+                <!-- Conversion & Reading Progress Bars -->
+                <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-gray-600 dark:text-gray-400">Audio Conversion Progress (Background Streaming)</span>
+                            <span id="conversion-pct-text" class="text-brand-600 dark:text-brand-400">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
+                            <div id="conversion-bar" class="bg-brand-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-gray-600 dark:text-gray-400">Your Listening Progress</span>
+                            <span id="reading-pct-text" class="text-emerald-600 dark:text-emerald-400">0%</span>
+                        </div>
+                        <div class="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-2 overflow-hidden">
+                            <div id="reading-bar" class="bg-emerald-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <!-- Active Reader View -->
+            <!-- Active Text Reader View -->
             <div id="reader-view" class="hidden space-y-4">
-                
-                <!-- Reader Controls Bar -->
                 <div class="flex items-center justify-between card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-3 shadow-sm text-xs">
                     <div class="flex items-center space-x-2">
                         <span class="text-gray-500">Text Size:</span>
-                        <button id="btn-text-sm" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200">A-</button>
-                        <button id="btn-text-lg" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200">A+</button>
+                        <button id="btn-text-sm" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200 dark:hover:bg-gray-700 font-bold">A-</button>
+                        <button id="btn-text-lg" class="px-2 py-1 bg-gray-100 dark:bg-gray-800 rounded hover:bg-gray-200 dark:hover:bg-gray-700 font-bold">A+</button>
                     </div>
-
-                    <div class="flex items-center space-x-2">
-                        <span class="text-gray-500">Reading Progress:</span>
-                        <span id="reading-progress-text" class="font-bold text-brand-600 dark:text-brand-400">0%</span>
+                    <div class="text-gray-500">
+                        Active Chunk: <span id="current-chunk-indicator" class="font-bold text-gray-900 dark:text-gray-100">#1</span>
                     </div>
                 </div>
 
-                <!-- Reading Container -->
-                <div id="reading-content-box" class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 shadow-sm leading-relaxed text-base sm:text-lg min-h-[50vh] max-h-[65vh] overflow-y-auto space-y-4">
-                    <!-- Text paragraphs dynamically inserted here -->
+                <!-- Synchronized Paragraph Scroll Box -->
+                <div id="reading-content-box" class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 shadow-sm leading-relaxed text-base sm:text-lg min-h-[45vh] max-h-[60vh] overflow-y-auto space-y-4">
+                    <!-- Sentences rendered dynamically -->
                 </div>
             </div>
 
         </section>
 
-        <!-- SECTION 2: LIBRARY -->
+        <!-- SECTION 2: AUDIOBOOK LIBRARY -->
         <section id="tab-library" class="hidden max-w-4xl mx-auto p-4 space-y-6">
             <div class="flex items-center justify-between">
                 <div>
-                    <h2 class="text-xl font-bold">Your Local Audiobook Library</h2>
-                    <p class="text-sm text-gray-500 dark:text-gray-400">All books and progress stored securely inside your browser.</p>
+                    <h2 class="text-xl font-bold">Audiobook Library</h2>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">Locally saved books and background conversion queue.</p>
                 </div>
-                <button id="clear-lib-btn" class="text-xs text-red-500 hover:text-red-700 font-medium">Clear All</button>
             </div>
 
             <div id="library-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Library Items dynamically inserted -->
+                <!-- Library Cards inserted dynamically -->
             </div>
 
             <div id="library-empty" class="text-center py-12 text-gray-500 dark:text-gray-400 card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-8">
                 <i data-lucide="library" class="w-12 h-12 mx-auto text-gray-400 mb-3"></i>
-                <p class="font-medium">No saved audiobooks found</p>
-                <p class="text-xs mt-1">Upload a PDF file from the Home tab to start reading.</p>
+                <p class="font-medium">Library is empty</p>
+                <p class="text-xs mt-1">Select a PDF file in the Reader tab to start streaming.</p>
             </div>
         </section>
 
-        <!-- SECTION 3: RECORDER STUDIO -->
+        <!-- SECTION 3: VOICE STUDIO -->
         <section id="tab-recorder" class="hidden max-w-4xl mx-auto p-4 space-y-6">
             <div>
-                <h2 class="text-xl font-bold">Voice Recording Studio</h2>
-                <p class="text-sm text-gray-500 dark:text-gray-400">Record your own reading voice synchronized alongside the audiobook playback timeline.</p>
+                <h2 class="text-xl font-bold">Synchronized Recording Studio</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Record your voice alongside the audiobook timeline.</p>
             </div>
 
-            <!-- Waveform Canvas & Controller -->
             <div class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-6">
-                
-                <div class="relative bg-gray-900 rounded-xl h-36 overflow-hidden flex items-center justify-center">
+                <div class="relative bg-gray-950 rounded-xl h-36 overflow-hidden flex items-center justify-center border border-gray-800">
                     <canvas id="waveform-canvas" class="w-full h-full"></canvas>
-                    <div id="recording-timer" class="absolute top-3 right-3 bg-red-600/90 text-white font-mono text-xs px-2.5 py-1 rounded-md flex items-center space-x-1.5 hidden">
+                    <div id="recording-timer" class="absolute top-3 right-3 bg-red-600/90 text-white font-mono text-xs px-3 py-1 rounded-md flex items-center space-x-1.5 hidden">
                         <span class="w-2 h-2 rounded-full bg-white animate-ping"></span>
                         <span id="rec-timer-display">00:00</span>
                     </div>
@@ -231,21 +244,19 @@
                 <div class="flex flex-wrap items-center justify-center gap-4">
                     <button id="btn-toggle-record" class="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl shadow-md transition flex items-center space-x-2">
                         <i data-lucide="mic" class="w-5 h-5"></i>
-                        <span id="rec-btn-label">Start Reading + Record</span>
+                        <span id="rec-btn-label">Start Listen + Record</span>
                     </button>
-
                     <button id="btn-stop-record" disabled class="px-4 py-3 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 font-medium rounded-xl transition flex items-center space-x-1 disabled:opacity-50">
                         <i data-lucide="square" class="w-4 h-4"></i>
-                        <span>Stop</span>
+                        <span>Stop Recording</span>
                     </button>
                 </div>
             </div>
 
-            <!-- Recordings List -->
             <div class="space-y-3">
-                <h3 class="font-bold text-base">Your Voice Recordings</h3>
+                <h3 class="font-bold text-base">Recorded Clips</h3>
                 <div id="recordings-list" class="space-y-3">
-                    <!-- Audio Clips dynamically inserted here -->
+                    <!-- Recordings list inserted dynamically -->
                 </div>
             </div>
         </section>
@@ -253,87 +264,146 @@
         <!-- SECTION 4: SETTINGS -->
         <section id="tab-settings" class="hidden max-w-4xl mx-auto p-4 space-y-6">
             <div>
-                <h2 class="text-xl font-bold">Preferences & Settings</h2>
-                <p class="text-sm text-gray-500 dark:text-gray-400">Tailor the natural speech synthesis, pauses, and system parameters.</p>
+                <h2 class="text-xl font-bold">Audio & Engine Settings</h2>
+                <p class="text-sm text-gray-500 dark:text-gray-400">Adjust synthesis options, pauses, and storage parameters.</p>
             </div>
 
             <div class="card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm space-y-6 divide-y divide-gray-100 dark:divide-gray-800">
-                
-                <!-- Voice Settings -->
                 <div class="space-y-4 pt-2">
                     <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
-                        <i data-lucide="volume-2" class="w-4 h-4 mr-2"></i> Voice Engine Settings
+                        <i data-lucide="volume-2" class="w-4 h-4 mr-2"></i> Voice Selection
                     </h3>
-                    
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
-                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Active TTS Voice</label>
+                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Select Speech Voice</label>
                             <select id="voice-select" class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-2 text-sm focus:ring-brand-500 focus:border-brand-500">
-                                <!-- Populated dynamically -->
+                                <!-- Voice options dynamically loaded -->
                             </select>
                         </div>
-
                         <div>
-                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Dynamic Pause Intensity</label>
+                            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">Natural Pause Weighting</label>
                             <select id="pause-intensity" class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-2 text-sm">
-                                <option value="0.75">Relaxed (Longer Pauses)</option>
-                                <option value="1.0" selected>Balanced Natural Reading</option>
-                                <option value="1.25">Fast-Paced Narration</option>
+                                <option value="0.75">Longer Natural Pauses</option>
+                                <option value="1.0" selected>Balanced Audiobook Pacing</option>
+                                <option value="1.25">Fast Narration</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
-                <!-- Appearance / Themes -->
                 <div class="space-y-4 pt-6">
                     <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
                         <i data-lucide="palette" class="w-4 h-4 mr-2"></i> Reading Theme
                     </h3>
-                    
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <button data-set-theme="light" class="p-3 border rounded-xl text-center text-xs font-medium bg-white border-gray-300 text-gray-900 shadow-sm">Light Mode</button>
-                        <button data-set-theme="dark" class="p-3 border rounded-xl text-center text-xs font-medium bg-gray-900 border-gray-700 text-white shadow-sm">Dark Mode</button>
-                        <button data-set-theme="sepia" class="p-3 border rounded-xl text-center text-xs font-medium bg-[#fbf0d9] border-[#e2d3a3] text-[#5f4b32] shadow-sm">Warm Sepia</button>
-                        <button data-set-theme="amoled" class="p-3 border rounded-xl text-center text-xs font-medium bg-black border-gray-800 text-white shadow-sm">AMOLED Dark</button>
+                        <button data-set-theme="light" class="p-3 border rounded-xl text-center text-xs font-medium bg-white border-gray-300 text-gray-900 shadow-sm">Light</button>
+                        <button data-set-theme="dark" class="p-3 border rounded-xl text-center text-xs font-medium bg-gray-900 border-gray-700 text-white shadow-sm">Dark</button>
+                        <button data-set-theme="sepia" class="p-3 border rounded-xl text-center text-xs font-medium bg-[#fbf0d9] border-[#e2d3a3] text-[#5f4b32] shadow-sm">Sepia</button>
+                        <button data-set-theme="amoled" class="p-3 border rounded-xl text-center text-xs font-medium bg-black border-gray-800 text-white shadow-sm">AMOLED</button>
                     </div>
                 </div>
 
-                <!-- Storage Info -->
                 <div class="space-y-4 pt-6">
                     <h3 class="font-bold text-sm text-brand-600 dark:text-brand-400 flex items-center">
-                        <i data-lucide="database" class="w-4 h-4 mr-2"></i> On-Device Storage & Privacy
+                        <i data-lucide="database" class="w-4 h-4 mr-2"></i> Storage Management
                     </h3>
-                    
-                    <p class="text-xs text-gray-500 leading-relaxed">
-                        AudibleAI Studio operates 100% locally. No uploaded PDF text or recorded audio tracks leave your computer or browser.
-                    </p>
-
                     <button id="btn-purge-all" class="px-4 py-2 bg-red-100 dark:bg-red-950/60 text-red-600 dark:text-red-400 text-xs font-medium rounded-lg hover:bg-red-200 transition">
-                        Wipe All Local Storage & Data
+                        Clear All Audio Cache & Library Data
                     </button>
                 </div>
-
             </div>
         </section>
 
     </main>
 
-    <!-- FIXED AUDIOBOOK PLAYER BAR -->
-    <div id="player-bar" class="fixed bottom-16 md:bottom-0 left-0 right-0 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-lg px-4 py-3 z-30 shadow-2xl transition-all transform translate-y-0">
-        <div class="max-w-4xl mx-auto flex flex-col space-y-2">
+    <!-- COMPACT MINI-PLAYER (SLIDES UP WHEN PLAYBACK BEGINS) -->
+    <div id="mini-player" class="fixed bottom-16 md:bottom-0 left-0 right-0 border-t border-gray-200 dark:border-gray-800 bg-white/95 dark:bg-gray-900/95 backdrop-blur-lg px-4 py-2.5 z-30 shadow-2xl transition-transform-ease slide-down">
+        <div class="max-w-4xl mx-auto flex items-center justify-between">
             
-            <!-- Progress Slider Timeline -->
-            <div class="flex items-center space-x-3 text-xs text-gray-500 dark:text-gray-400">
-                <span id="player-current-time">0:00</span>
-                <input type="range" id="player-timeline" min="0" max="100" value="0" class="w-full h-1.5 bg-gray-200 dark:bg-gray-700 rounded-lg appearance-none cursor-pointer accent-brand-600">
-                <span id="player-total-time">0:00</span>
+            <!-- Tap to Expand Player -->
+            <div id="mini-player-info" class="flex items-center space-x-3 cursor-pointer flex-1 min-w-0 pr-2">
+                <div class="w-10 h-10 bg-brand-600 text-white rounded-lg flex items-center justify-center font-bold text-xs shadow flex-shrink-0">
+                    <i data-lucide="disc" class="w-5 h-5 animate-spin"></i>
+                </div>
+                <div class="min-w-0">
+                    <h4 id="mini-book-title" class="text-xs font-bold truncate">Document Title</h4>
+                    <p id="mini-book-status" class="text-[11px] text-gray-500 truncate">Page 1 • Chunk 1</p>
+                </div>
             </div>
 
-            <!-- Player Controls -->
+            <!-- Mini Controls -->
+            <div class="flex items-center space-x-2 flex-shrink-0">
+                <button id="mini-rewind-10" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </button>
+                <button id="mini-play-btn" class="w-10 h-10 bg-brand-600 text-white rounded-full flex items-center justify-center shadow-md">
+                    <i data-lucide="play" class="w-5 h-5 fill-current ml-0.5" id="mini-play-icon"></i>
+                    <i data-lucide="pause" class="w-5 h-5 fill-current hidden" id="mini-pause-icon"></i>
+                </button>
+                <button id="mini-forward-10" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600">
+                    <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- EXPANDED BOTTOM-SHEET AUDIOBOOK PLAYER -->
+    <div id="expanded-player" class="fixed inset-0 bg-gray-950/80 backdrop-blur-xl z-50 flex flex-col justify-end transition-transform-ease slide-down">
+        <div class="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 rounded-t-3xl p-6 space-y-6 max-w-xl mx-auto w-full shadow-2xl">
+            
+            <!-- Handle Header -->
             <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-2 w-1/3">
-                    <!-- Speed Select -->
-                    <select id="speed-selector" class="bg-gray-100 dark:bg-gray-800 text-xs font-medium px-2 py-1.5 rounded-lg border-none focus:ring-0">
+                <button id="btn-close-expanded" class="p-2 rounded-full text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800">
+                    <i data-lucide="chevron-down" class="w-6 h-6"></i>
+                </button>
+                <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Audiobook Player</span>
+                <div class="w-8"></div>
+            </div>
+
+            <!-- Book Artwork & Title Info -->
+            <div class="text-center space-y-2">
+                <div class="w-32 h-40 bg-gradient-to-br from-brand-600 to-indigo-800 rounded-2xl mx-auto flex items-center justify-center text-white shadow-xl">
+                    <i data-lucide="book-open" class="w-12 h-12"></i>
+                </div>
+                <h3 id="expanded-title" class="font-bold text-lg leading-tight line-clamp-1 pt-2">Book Title</h3>
+                <p id="expanded-sub" class="text-xs text-gray-500">Chunk 1 / 12 • Sentence 4</p>
+            </div>
+
+            <!-- Playback Timeline Slider -->
+            <div class="space-y-1">
+                <input type="range" id="expanded-timeline" min="0" max="100" value="0" class="w-full h-2 bg-gray-200 dark:bg-gray-800 rounded-lg appearance-none cursor-pointer accent-brand-600">
+                <div class="flex justify-between text-xs text-gray-400 font-medium">
+                    <span id="exp-current-pos">0 / 0</span>
+                    <span id="exp-reading-pct">0%</span>
+                </div>
+            </div>
+
+            <!-- Main Control Buttons -->
+            <div class="flex items-center justify-center space-x-6">
+                <button id="exp-rewind" class="p-3 text-gray-600 dark:text-gray-300 hover:text-brand-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800">
+                    <i data-lucide="rotate-ccw" class="w-6 h-6"></i>
+                </button>
+                <button id="exp-prev" class="p-3 text-gray-600 dark:text-gray-300 hover:text-brand-600">
+                    <i data-lucide="skip-back" class="w-6 h-6"></i>
+                </button>
+                <button id="exp-play-btn" class="w-16 h-16 bg-brand-600 text-white rounded-full flex items-center justify-center shadow-xl hover:scale-105 transition">
+                    <i data-lucide="play" class="w-8 h-8 fill-current ml-1" id="exp-play-icon"></i>
+                    <i data-lucide="pause" class="w-8 h-8 fill-current hidden" id="exp-pause-icon"></i>
+                </button>
+                <button id="exp-next" class="p-3 text-gray-600 dark:text-gray-300 hover:text-brand-600">
+                    <i data-lucide="skip-forward" class="w-6 h-6"></i>
+                </button>
+                <button id="exp-forward" class="p-3 text-gray-600 dark:text-gray-300 hover:text-brand-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800">
+                    <i data-lucide="rotate-cw" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <!-- Options (Speed, Sleep Timer) -->
+            <div class="flex items-center justify-between pt-2 border-t border-gray-100 dark:border-gray-800 text-xs">
+                <div class="flex items-center space-x-2">
+                    <i data-lucide="gauge" class="w-4 h-4 text-gray-400"></i>
+                    <select id="exp-speed-select" class="bg-gray-100 dark:bg-gray-800 rounded-lg px-2 py-1 font-semibold">
                         <option value="0.75">0.75x</option>
                         <option value="1.0" selected>1.0x</option>
                         <option value="1.25">1.25x</option>
@@ -342,23 +412,8 @@
                     </select>
                 </div>
 
-                <div class="flex items-center justify-center space-x-3 w-1/3">
-                    <button id="btn-prev-sentence" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600 transition">
-                        <i data-lucide="skip-back" class="w-5 h-5"></i>
-                    </button>
-                    <button id="btn-play-pause" class="w-12 h-12 bg-brand-600 hover:bg-brand-700 text-white rounded-full flex items-center justify-center shadow-lg transition">
-                        <i data-lucide="play" class="w-6 h-6 fill-current ml-0.5" id="play-icon"></i>
-                        <i data-lucide="pause" class="w-6 h-6 fill-current hidden" id="pause-icon"></i>
-                    </button>
-                    <button id="btn-next-sentence" class="p-2 text-gray-600 dark:text-gray-300 hover:text-brand-600 transition">
-                        <i data-lucide="skip-forward" class="w-5 h-5"></i>
-                    </button>
-                </div>
-
-                <div class="flex items-center justify-end space-x-2 w-1/3">
-                    <button id="btn-stop-player" class="p-2 text-gray-500 hover:text-red-500 transition">
-                        <i data-lucide="square" class="w-4 h-4"></i>
-                    </button>
+                <div class="text-gray-400">
+                    <i data-lucide="shield-check" class="w-4 h-4 inline mr-1 text-emerald-500"></i> Media Session Active
                 </div>
             </div>
 
@@ -385,42 +440,36 @@
         </button>
     </nav>
 
-    <!-- JS APPLICATION ENGINE -->
+    <!-- JS STREAMING ENGINE LOGIC -->
     <script>
         /**
-         * AUDIBLE AI STUDIO ENGINE - CLIENT-SIDE ONLY
+         * AUDIBLEAI STUDIO - STREAMING AUDIOBOOK ARCHITECTURE
          */
 
-        // App Global State
-        const AppState = {
-            currentDoc: null, // Structured Document Object
-            sentences: [],    // Array of parsed sentence objects
-            currentIndex: 0,
+        const CHUNK_PAGE_SIZE = 5; // Extract and chunk 5 pages per batch
+
+        const EngineState = {
+            db: null,
+            pdfDoc: null,
+            docMetadata: null,
+            totalNumPages: 0,
+            processedPages: 0,
+            chunks: [],            // Array of processed chunk objects
+            currentChunkIdx: 0,
+            currentSentenceIdx: 0,
             isPlaying: false,
             isRecording: false,
             playbackRate: 1.0,
-            pauseIntensity: 1.0,
             selectedVoice: null,
-            theme: 'light',
-            db: null
+            isConversionWorkerActive: false
         };
 
-        // Initialize App
-        document.addEventListener('DOMContentLoaded', async () => {
-            lucide.createIcons();
-            await initIndexedDB();
-            detectHardwareCapabilities();
-            initVoiceEngine();
-            setupEventListeners();
-            loadLibrary();
-        });
-
         /* ============================================================
-           1. STORAGE ENGINE (INDEXED DB)
+           1. INDEXED DB STORAGE ARCHITECTURE
            ============================================================ */
-        function initIndexedDB() {
+        function initStorageDB() {
             return new Promise((resolve, reject) => {
-                const request = indexedDB.open('AudibleStudioDB', 1);
+                const request = indexedDB.open('AudibleAudioEngineDB', 2);
                 request.onupgradeneeded = (e) => {
                     const db = e.target.result;
                     if (!db.objectStoreNames.contains('books')) {
@@ -431,130 +480,106 @@
                     }
                 };
                 request.onsuccess = (e) => {
-                    AppState.db = e.target.result;
-                    resolve(AppState.db);
+                    EngineState.db = e.target.result;
+                    resolve(EngineState.db);
                 };
                 request.onerror = (e) => reject(e);
             });
         }
 
-        async function saveBookToDB(bookObj) {
-            if (!AppState.db) return;
-            const tx = AppState.db.transaction('books', 'readwrite');
-            await tx.objectStore('books').put(bookObj);
-        }
-
-        async function saveRecordingToDB(recordingObj) {
-            if (!AppState.db) return;
-            const tx = AppState.db.transaction('recordings', 'readwrite');
-            await tx.objectStore('recordings').put(recordingObj);
-            loadRecordingsList();
-        }
-
-        /* ============================================================
-           2. HARDWARE & TTS ENGINE SELECTION
-           ============================================================ */
-        function detectHardwareCapabilities() {
-            if (navigator.gpu) {
-                document.getElementById('gpu-badge').classList.remove('hidden');
-            } else {
-                document.getElementById('wasm-badge').classList.remove('hidden');
-            }
-        }
-
-        function initVoiceEngine() {
-            if ('speechSynthesis' in window) {
-                const populateVoices = () => {
-                    const voices = window.speechSynthesis.getVoices();
-                    const select = document.getElementById('voice-select');
-                    select.innerHTML = '';
-                    
-                    voices.forEach((v, idx) => {
-                        const option = document.createElement('option');
-                        option.value = idx;
-                        option.textContent = `${v.name} (${v.lang})`;
-                        if (v.default) option.selected = true;
-                        select.appendChild(option);
-                    });
-                    AppState.selectedVoice = voices[select.value] || voices[0];
-                };
-
-                populateVoices();
-                if (speechSynthesis.onvoiceschanged !== undefined) {
-                    speechSynthesis.onvoiceschanged = populateVoices;
-                }
-            }
+        async function saveBookProgressToDB() {
+            if (!EngineState.db || !EngineState.docMetadata) return;
+            const tx = EngineState.db.transaction('books', 'readwrite');
+            const bookData = {
+                id: EngineState.docMetadata.id,
+                title: EngineState.docMetadata.title,
+                totalPages: EngineState.totalNumPages,
+                processedPages: EngineState.processedPages,
+                currentChunkIdx: EngineState.currentChunkIdx,
+                currentSentenceIdx: EngineState.currentSentenceIdx,
+                chunks: EngineState.chunks,
+                lastOpened: Date.now()
+            };
+            await tx.objectStore('books').put(bookData);
         }
 
         /* ============================================================
-           3. PDF & NATURAL TEXT CLEANING ENGINE
+           2. STREAMING PDF EXTRACTION ENGINE
            ============================================================ */
-        async function processPDFFile(file) {
+        async function loadAndBootstrapPDF(file) {
             const arrayBuffer = await file.arrayBuffer();
-            const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-            
-            let fullText = "";
-            let pageTexts = [];
+            EngineState.pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            EngineState.totalNumPages = EngineState.pdfDoc.numPages;
+            EngineState.processedPages = 0;
+            EngineState.chunks = [];
+            EngineState.currentChunkIdx = 0;
+            EngineState.currentSentenceIdx = 0;
 
-            for (let i = 1; i <= pdf.numPages; i++) {
-                const page = await pdf.getPage(i);
-                const tokenContent = await page.getTextContent();
-                
-                // Intelligently combine tokens & ignore redundant page footers/headers
-                let lastY, pageStr = '';
-                for (let item of tokenContent.items) {
-                    if (lastY !== undefined && Math.abs(item.transform[5] - lastY) > 12) {
-                        pageStr += '\n';
-                    }
-                    pageStr += item.str + ' ';
-                    lastY = item.transform[5];
-                }
-                
-                // Clean repetitive footers/page numbers
-                pageStr = pageStr.replace(/^\d+\s+|\s+\d+$/g, '');
-                pageTexts.push(pageStr);
-                fullText += pageStr + "\n\n";
-            }
-
-            // Natural Reading Engine Structuring
-            const sentences = parseTextIntoNaturalSentences(fullText);
-            
-            const docObj = {
+            EngineState.docMetadata = {
                 id: 'doc_' + Date.now(),
-                title: file.name.replace('.pdf', ''),
-                author: 'Extracted PDF Document',
-                pages: pdf.numPages,
-                sentences: sentences,
-                estMinutes: Math.ceil(sentences.length / 12),
-                lastRead: Date.now(),
-                progress: 0
+                title: file.name.replace('.pdf', '')
             };
 
-            AppState.currentDoc = docObj;
-            AppState.sentences = sentences;
-            AppState.currentIndex = 0;
+            updateUIForLoadedDoc();
 
-            displayDocumentMeta(docObj);
-            renderReaderContent(sentences);
-            saveBookToDB(docObj);
+            // Bootstrap First Batch (Pages 1 to 5/10)
+            await processPageBatch(1, Math.min(10, EngineState.totalNumPages));
+
+            // Enable Start Listening Button once initial bootstrap is ready
+            setStartButtonState('ready');
+
+            // Trigger Background Preloader Queue
+            triggerBackgroundQueue();
         }
 
-        /* Natural Reading & Pause Analysis Engine */
-        function parseTextIntoNaturalSentences(rawText) {
-            // Remove excessive whitespace & hyphens across lines
-            let cleaned = rawText
-                .replace(/([a-z])- \n([a-z])/gi, '$1$2')
-                .replace(/\s+/g, ' ');
+        async function processPageBatch(startPage, endPage) {
+            let combinedBatchText = "";
 
-            // Match sentence boundaries taking quotes and punctuation into account
+            for (let i = startPage; i <= endPage; i++) {
+                const page = await EngineState.pdfDoc.getPage(i);
+                const tokenContent = await page.getTextContent();
+                
+                let lastY, pageText = '';
+                for (let item of tokenContent.items) {
+                    if (lastY !== undefined && Math.abs(item.transform[5] - lastY) > 12) {
+                        pageText += '\n';
+                    }
+                    pageText += item.str + ' ';
+                    lastY = item.transform[5];
+                }
+
+                // Clean PDF Artifacts (headers, footers, page numbers)
+                pageText = pageText.replace(/^\d+\s+|\s+\d+$/g, '');
+                combinedBatchText += pageText + "\n";
+            }
+
+            EngineState.processedPages = endPage;
+
+            // Parse text into sentences with natural pauses
+            const sentences = parseSentencesWithNaturalPauses(combinedBatchText);
+            if (sentences.length > 0) {
+                const chunkObj = {
+                    id: EngineState.chunks.length,
+                    pageStart: startPage,
+                    pageEnd: endPage,
+                    sentences: sentences
+                };
+                EngineState.chunks.push(chunkObj);
+            }
+
+            updateConversionProgress();
+            await saveBookProgressToDB();
+        }
+
+        function parseSentencesWithNaturalPauses(rawText) {
+            let cleaned = rawText.replace(/([a-z])- \n([a-z])/gi, '$1$2').replace(/\s+/g, ' ');
             const regex = /[^.!?]+[.!?]+["']?|[^.!?]+$/g;
             const matches = cleaned.match(regex) || [cleaned];
 
             return matches.map((str, index) => {
                 const trimmed = str.trim();
-                let pauseMs = 350; // Standard sentence full-stop pause
-                
-                if (trimmed.endsWith('?')) pauseMs = 500; // Natural question inflection pause
+                let pauseMs = 350;
+                if (trimmed.endsWith('?')) pauseMs = 500;
                 else if (trimmed.endsWith('!')) pauseMs = 450;
                 else if (trimmed.endsWith(',')) pauseMs = 180;
                 else if (trimmed.endsWith(';')) pauseMs = 280;
@@ -567,72 +592,297 @@
             }).filter(s => s.text.length > 1);
         }
 
+        async function triggerBackgroundQueue() {
+            if (EngineState.isConversionWorkerActive) return;
+            EngineState.isConversionWorkerActive = true;
+
+            while (EngineState.processedPages < EngineState.totalNumPages) {
+                const nextStart = EngineState.processedPages + 1;
+                const nextEnd = Math.min(nextStart + CHUNK_PAGE_SIZE - 1, EngineState.totalNumPages);
+
+                // Pause worker if queue is 3 chunks ahead of current listening point
+                if (EngineState.chunks.length - EngineState.currentChunkIdx > 3) {
+                    await new Promise(r => setTimeout(r, 2000));
+                }
+
+                await processPageBatch(nextStart, nextEnd);
+            }
+
+            EngineState.isConversionWorkerActive = false;
+        }
+
         /* ============================================================
-           4. AUDIOBOOK PLAYER CONTROLLER
+           3. AUDIO QUEUE & MEDIA SESSION ENGINE
            ============================================================ */
-        function playSentence(index) {
-            if (index < 0 || index >= AppState.sentences.length) {
+        function startPlayback() {
+            if (!EngineState.chunks.length) return;
+
+            // Explicitly unlock/initialize AudioContext on user interaction
+            if (window.AudioContext || window.webkitAudioContext) {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                if (ctx.state === 'suspended') ctx.resume();
+            }
+
+            EngineState.isPlaying = true;
+            document.getElementById('mini-player').classList.remove('slide-down');
+            document.getElementById('mini-player').classList.add('slide-up');
+            
+            updatePlayerIcons(true);
+            playActiveSentence();
+            setupMediaSession();
+        }
+
+        function playActiveSentence() {
+            const currentChunk = EngineState.chunks[EngineState.currentChunkIdx];
+            if (!currentChunk) {
                 pausePlayback();
                 return;
             }
 
-            AppState.currentIndex = index;
-            const sentence = AppState.sentences[index];
-            
-            highlightActiveSentence(index);
-            updatePlayerTimeline();
+            if (EngineState.currentSentenceIdx >= currentChunk.sentences.length) {
+                // Advance to next Chunk
+                if (EngineState.currentChunkIdx + 1 < EngineState.chunks.length) {
+                    EngineState.currentChunkIdx++;
+                    EngineState.currentSentenceIdx = 0;
+                    renderReaderChunkText();
+                } else {
+                    pausePlayback(); // Reached end of available audio
+                    return;
+                }
+            }
 
-            window.speechSynthesis.cancel(); // Stop active audio
+            const sentence = EngineState.chunks[EngineState.currentChunkIdx].sentences[EngineState.currentSentenceIdx];
+            highlightSentence(EngineState.currentSentenceIdx);
+            updatePlayerDisplay();
+
+            window.speechSynthesis.cancel(); // Clear queue
 
             const utterance = new SpeechSynthesisUtterance(sentence.text);
-            utterance.rate = AppState.playbackRate;
-            if (AppState.selectedVoice) utterance.voice = AppState.selectedVoice;
+            utterance.rate = EngineState.playbackRate;
+            if (EngineState.selectedVoice) utterance.voice = EngineState.selectedVoice;
 
             utterance.onend = () => {
-                if (AppState.isPlaying) {
-                    // Natural Pause Engine Delay before next sentence
+                if (EngineState.isPlaying) {
                     const intensity = parseFloat(document.getElementById('pause-intensity').value || 1.0);
-                    const calculatedDelay = sentence.pauseMs * intensity;
-                    
                     setTimeout(() => {
-                        if (AppState.isPlaying) playSentence(index + 1);
-                    }, calculatedDelay);
+                        if (EngineState.isPlaying) {
+                            EngineState.currentSentenceIdx++;
+                            playActiveSentence();
+                        }
+                    }, sentence.pauseMs * intensity);
                 }
             };
 
             utterance.onerror = () => {
-                if (AppState.isPlaying) playSentence(index + 1);
+                if (EngineState.isPlaying) {
+                    EngineState.currentSentenceIdx++;
+                    playActiveSentence();
+                }
             };
 
             window.speechSynthesis.speak(utterance);
         }
 
-        function togglePlayPause() {
-            if (!AppState.sentences.length) return;
-            
-            if (AppState.isPlaying) {
-                pausePlayback();
-            } else {
-                AppState.isPlaying = true;
-                document.getElementById('play-icon').classList.add('hidden');
-                document.getElementById('pause-icon').classList.remove('hidden');
-                playSentence(AppState.currentIndex);
+        function pausePlayback() {
+            EngineState.isPlaying = false;
+            window.speechSynthesis.cancel();
+            updatePlayerIcons(false);
+        }
+
+        function setupMediaSession() {
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: EngineState.docMetadata?.title || 'Audiobook',
+                    artist: 'AudibleAI Studio Engine',
+                    album: 'PDF Audiobooks'
+                });
+
+                navigator.mediaSession.setActionHandler('play', () => {
+                    EngineState.isPlaying = true;
+                    updatePlayerIcons(true);
+                    playActiveSentence();
+                });
+                navigator.mediaSession.setActionHandler('pause', pausePlayback);
+                navigator.mediaSession.setActionHandler('previoustrack', () => jumpSentence(-1));
+                navigator.mediaSession.setActionHandler('nexttrack', () => jumpSentence(1));
             }
         }
 
-        function pausePlayback() {
-            AppState.isPlaying = false;
-            window.speechSynthesis.cancel();
-            document.getElementById('play-icon').classList.remove('hidden');
-            document.getElementById('pause-icon').classList.add('hidden');
+        function jumpSentence(offset) {
+            const currentChunk = EngineState.chunks[EngineState.currentChunkIdx];
+            if (!currentChunk) return;
+
+            let newIdx = EngineState.currentSentenceIdx + offset;
+            if (newIdx >= 0 && newIdx < currentChunk.sentences.length) {
+                EngineState.currentSentenceIdx = newIdx;
+                if (EngineState.isPlaying) playActiveSentence();
+                else highlightSentence(newIdx);
+            }
         }
 
-        function highlightActiveSentence(index) {
+        /* ============================================================
+           4. VOICE RECORDING STUDIO ENGINE
+           ============================================================ */
+        let mediaRecorder = null;
+        let audioChunks = [];
+        let audioContext = null;
+        let analyser = null;
+        let recTimerInterval = null;
+
+        async function toggleRecording() {
+            if (EngineState.isRecording) {
+                stopRecording();
+            } else {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                    mediaRecorder = new MediaRecorder(stream);
+                    audioChunks = [];
+
+                    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    analyser = audioContext.createAnalyser();
+                    const source = audioContext.createMediaStreamSource(stream);
+                    source.connect(analyser);
+                    renderWaveform();
+
+                    mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
+                    mediaRecorder.onstop = async () => {
+                        const blob = new Blob(audioChunks, { type: 'audio/webm' });
+                        const recordObj = {
+                            id: 'rec_' + Date.now(),
+                            title: `Reading Clip - ${EngineState.docMetadata?.title || 'Book'}`,
+                            date: new Date().toLocaleDateString(),
+                            blob: blob
+                        };
+                        const tx = EngineState.db.transaction('recordings', 'readwrite');
+                        await tx.objectStore('recordings').put(recordObj);
+                        loadRecordingsList();
+                    };
+
+                    mediaRecorder.start();
+                    EngineState.isRecording = true;
+
+                    // Synchronize with Audiobook Playback
+                    if (!EngineState.isPlaying) startPlayback();
+
+                    document.getElementById('recording-timer').classList.remove('hidden');
+                    document.getElementById('rec-btn-label').textContent = 'Recording Voice...';
+                    document.getElementById('btn-stop-record').disabled = false;
+
+                    let elapsed = 0;
+                    recTimerInterval = setInterval(() => {
+                        elapsed++;
+                        const m = String(Math.floor(elapsed / 60)).padStart(2, '0');
+                        const s = String(elapsed % 60).padStart(2, '0');
+                        document.getElementById('rec-timer-display').textContent = `${m}:${s}`;
+                    }, 1000);
+
+                } catch (e) {
+                    alert('Microphone access is required for studio recording.');
+                }
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && EngineState.isRecording) {
+                mediaRecorder.stop();
+                EngineState.isRecording = false;
+                clearInterval(recTimerInterval);
+                document.getElementById('recording-timer').classList.add('hidden');
+                document.getElementById('rec-btn-label').textContent = 'Start Listen + Record';
+                document.getElementById('btn-stop-record').disabled = true;
+            }
+        }
+
+        function renderWaveform() {
+            const canvas = document.getElementById('waveform-canvas');
+            const ctx = canvas.getContext('2d');
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+
+            function draw() {
+                if (!EngineState.isRecording) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    return;
+                }
+                requestAnimationFrame(draw);
+                analyser.getByteFrequencyData(dataArray);
+
+                ctx.fillStyle = 'rgb(3, 7, 18)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                const barWidth = (canvas.width / bufferLength) * 2.5;
+                let x = 0;
+
+                for (let i = 0; i < bufferLength; i++) {
+                    const barHeight = dataArray[i] / 2;
+                    ctx.fillStyle = '#6366f1';
+                    ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
+                    x += barWidth + 1;
+                }
+            }
+            draw();
+        }
+
+        /* ============================================================
+           5. UI RENDERERS & EVENT HANDLERS
+           ============================================================ */
+        function setStartButtonState(state) {
+            const btn = document.getElementById('start-listening-btn');
+            const label = document.getElementById('start-btn-label');
+            const spinner = document.getElementById('start-btn-spinner');
+
+            if (state === 'ready') {
+                btn.disabled = false;
+                btn.className = "w-full md:w-auto px-8 py-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl shadow-lg transition flex items-center justify-center space-x-2 cursor-pointer";
+                spinner.classList.add('hidden');
+                label.textContent = "Start Listening";
+            }
+        }
+
+        function updateUIForLoadedDoc() {
+            document.getElementById('upload-container').classList.add('hidden');
+            document.getElementById('doc-dashboard').classList.remove('hidden');
+            document.getElementById('doc-title').textContent = EngineState.docMetadata.title;
+            document.getElementById('doc-total-pages').textContent = `${EngineState.totalNumPages} Pages Total`;
+        }
+
+        function updateConversionProgress() {
+            const pct = Math.round((EngineState.processedPages / EngineState.totalNumPages) * 100);
+            document.getElementById('conversion-bar').style.width = `${pct}%`;
+            document.getElementById('conversion-pct-text').textContent = `${pct}%`;
+            document.getElementById('doc-ready-chunks').textContent = `${EngineState.chunks.length} Chunks Ready`;
+        }
+
+        function renderReaderChunkText() {
             const container = document.getElementById('reading-content-box');
-            const elements = container.querySelectorAll('.sentence-span');
-            
-            elements.forEach((el, i) => {
-                if (i === index) {
+            container.innerHTML = '';
+            const currentChunk = EngineState.chunks[EngineState.currentChunkIdx];
+            if (!currentChunk) return;
+
+            document.getElementById('current-chunk-indicator').textContent = `#${EngineState.currentChunkIdx + 1} (Pages ${currentChunk.pageStart}-${currentChunk.pageEnd})`;
+
+            let p = document.createElement('p');
+            p.className = 'mb-4';
+
+            currentChunk.sentences.forEach((s, i) => {
+                const span = document.createElement('span');
+                span.className = 'sentence-span cursor-pointer hover:text-brand-600 transition';
+                span.textContent = s.text + ' ';
+                span.onclick = () => {
+                    EngineState.currentSentenceIdx = i;
+                    EngineState.isPlaying = true;
+                    playActiveSentence();
+                };
+                p.appendChild(span);
+            });
+            container.appendChild(p);
+        }
+
+        function highlightSentence(idx) {
+            const container = document.getElementById('reading-content-box');
+            const spans = container.querySelectorAll('.sentence-span');
+            spans.forEach((el, i) => {
+                if (i === idx) {
                     el.classList.add('sentence-active');
                     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 } else {
@@ -641,202 +891,89 @@
             });
         }
 
-        function updatePlayerTimeline() {
-            if (!AppState.sentences.length) return;
-            const pct = (AppState.currentIndex / AppState.sentences.length) * 100;
-            document.getElementById('player-timeline').value = pct;
-            document.getElementById('reading-progress-text').textContent = `${Math.round(pct)}%`;
-            document.getElementById('player-current-time').textContent = `${AppState.currentIndex + 1}/${AppState.sentences.length}`;
+        function updatePlayerDisplay() {
+            const currentChunk = EngineState.chunks[EngineState.currentChunkIdx];
+            if (!currentChunk) return;
+
+            const title = EngineState.docMetadata?.title || 'Book';
+            const statusText = `Pages ${currentChunk.pageStart}-${currentChunk.pageEnd} • Sentence ${EngineState.currentSentenceIdx + 1}/${currentChunk.sentences.length}`;
+
+            document.getElementById('mini-book-title').textContent = title;
+            document.getElementById('mini-book-status').textContent = statusText;
+            document.getElementById('expanded-title').textContent = title;
+            document.getElementById('expanded-sub').textContent = statusText;
+
+            // Reading progress calculation
+            const totalEstSentences = EngineState.chunks.reduce((acc, c) => acc + c.sentences.length, 0);
+            const currentEstPos = (EngineState.currentChunkIdx * 20) + EngineState.currentSentenceIdx;
+            const readingPct = totalEstSentences > 0 ? Math.min(100, Math.round((currentEstPos / totalEstSentences) * 100)) : 0;
+
+            document.getElementById('reading-bar').style.width = `${readingPct}%`;
+            document.getElementById('reading-pct-text').textContent = `${readingPct}%`;
+            document.getElementById('exp-reading-pct').textContent = `${readingPct}%`;
+            document.getElementById('exp-current-pos').textContent = `Sentence ${EngineState.currentSentenceIdx + 1}`;
         }
 
-        /* ============================================================
-           5. SYNCHRONIZED VOICE RECORDING STUDIO
-           ============================================================ */
-        let mediaRecorder = null;
-        let audioChunks = [];
-        let audioContext = null;
-        let analyser = null;
-        let recTimerInterval = null;
-        let recStartTime = 0;
+        function updatePlayerIcons(playing) {
+            document.getElementById('mini-play-icon').classList.toggle('hidden', playing);
+            document.getElementById('mini-pause-icon').classList.toggle('hidden', !playing);
+            document.getElementById('exp-play-icon').classList.toggle('hidden', playing);
+            document.getElementById('exp-pause-icon').classList.toggle('hidden', !playing);
+        }
 
-        async function startRecording() {
-            try {
-                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-                mediaRecorder = new MediaRecorder(stream);
-                audioChunks = [];
-
-                // Audio Context Waveform Setup
-                audioContext = new (window.AudioContext || window.webkitAudioContext)();
-                analyser = audioContext.createAnalyser();
-                const source = audioContext.createMediaStreamSource(stream);
-                source.connect(analyser);
-                drawWaveform();
-
-                mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-                mediaRecorder.onstop = async () => {
-                    const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-                    const recordObj = {
-                        id: 'rec_' + Date.now(),
-                        title: `Reading - ${AppState.currentDoc?.title || 'Book Clip'}`,
-                        date: new Date().toLocaleDateString(),
-                        duration: document.getElementById('rec-timer-display').textContent,
-                        blob: audioBlob
-                    };
-                    await saveRecordingToDB(recordObj);
+        function initVoices() {
+            if ('speechSynthesis' in window) {
+                const load = () => {
+                    const voices = window.speechSynthesis.getVoices();
+                    const select = document.getElementById('voice-select');
+                    select.innerHTML = '';
+                    voices.forEach((v, idx) => {
+                        const opt = document.createElement('option');
+                        opt.value = idx;
+                        opt.textContent = `${v.name} (${v.lang})`;
+                        if (v.default) opt.selected = true;
+                        select.appendChild(opt);
+                    });
+                    EngineState.selectedVoice = voices[select.value] || voices[0];
                 };
-
-                mediaRecorder.start();
-                AppState.isRecording = true;
-                
-                // Synchronize with Audiobook Playback
-                if (!AppState.isPlaying) togglePlayPause();
-
-                // UI updates
-                document.getElementById('recording-timer').classList.remove('hidden');
-                document.getElementById('rec-btn-label').textContent = 'Recording Voice...';
-                document.getElementById('btn-stop-record').disabled = false;
-                
-                recStartTime = Date.now();
-                recTimerInterval = setInterval(() => {
-                    const elapsedSecs = Math.floor((Date.now() - recStartTime) / 1000);
-                    const mins = String(Math.floor(elapsedSecs / 60)).padStart(2, '0');
-                    const secs = String(elapsedSecs % 60).padStart(2, '0');
-                    document.getElementById('rec-timer-display').textContent = `${mins}:${secs}`;
-                }, 1000);
-
-            } catch (err) {
-                alert('Microphone access is required to record your voice.');
+                load();
+                if (speechSynthesis.onvoiceschanged !== undefined) speechSynthesis.onvoiceschanged = load;
             }
-        }
-
-        function stopRecording() {
-            if (mediaRecorder && AppState.isRecording) {
-                mediaRecorder.stop();
-                AppState.isRecording = false;
-                clearInterval(recTimerInterval);
-                document.getElementById('recording-timer').classList.add('hidden');
-                document.getElementById('rec-btn-label').textContent = 'Start Reading + Record';
-                document.getElementById('btn-stop-record').disabled = true;
-            }
-        }
-
-        function drawWaveform() {
-            const canvas = document.getElementById('waveform-canvas');
-            const ctx = canvas.getContext('2d');
-            const bufferLength = analyser.frequencyBinCount;
-            const dataArray = new Uint8Array(bufferLength);
-
-            function renderFrame() {
-                if (!AppState.isRecording) {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    return;
-                }
-                requestAnimationFrame(renderFrame);
-                analyser.getByteFrequencyData(dataArray);
-
-                ctx.fillStyle = 'rgb(15, 23, 42)';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-                const barWidth = (canvas.width / bufferLength) * 2.5;
-                let x = 0;
-
-                for (let i = 0; i < bufferLength; i++) {
-                    const barHeight = dataArray[i] / 2;
-                    ctx.fillStyle = `rgb(99, 102, 241)`;
-                    ctx.fillRect(x, canvas.height - barHeight, barWidth, barHeight);
-                    x += barWidth + 1;
-                }
-            }
-            renderFrame();
         }
 
         async function loadRecordingsList() {
-            if (!AppState.db) return;
-            const tx = AppState.db.transaction('recordings', 'readonly');
-            const store = tx.objectStore('recordings');
-            const req = store.getAll();
-
+            if (!EngineState.db) return;
+            const tx = EngineState.db.transaction('recordings', 'readonly');
+            const req = tx.objectStore('recordings').getAll();
             req.onsuccess = () => {
                 const list = document.getElementById('recordings-list');
                 list.innerHTML = '';
-                const items = req.result;
-
-                if (!items.length) {
-                    list.innerHTML = `<p class="text-xs text-gray-500">No recordings saved yet.</p>`;
-                    return;
-                }
-
-                items.forEach(rec => {
+                req.result.forEach(rec => {
                     const url = URL.createObjectURL(rec.blob);
                     const div = document.createElement('div');
                     div.className = "card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 flex items-center justify-between";
                     div.innerHTML = `
                         <div>
                             <h4 class="font-bold text-sm">${rec.title}</h4>
-                            <p class="text-xs text-gray-500">${rec.date} • ${rec.duration}</p>
+                            <p class="text-xs text-gray-500">${rec.date}</p>
                         </div>
-                        <div class="flex items-center space-x-2">
-                            <audio src="${url}" controls class="h-8 w-36 sm:w-48"></audio>
-                            <a href="${url}" download="${rec.title}.webm" class="p-2 text-brand-600 hover:bg-brand-50 rounded-lg"><i data-lucide="download" class="w-4 h-4"></i></a>
-                        </div>
+                        <audio src="${url}" controls class="h-8 w-40"></audio>
                     `;
                     list.appendChild(div);
                 });
-                lucide.createIcons();
             };
         }
 
-        /* ============================================================
-           6. UI RENDERERS & EVENT HANDLERS
-           ============================================================ */
-        function displayDocumentMeta(docObj) {
-            document.getElementById('upload-container').classList.add('hidden');
-            document.getElementById('doc-meta-card').classList.remove('hidden');
-            document.getElementById('doc-title').textContent = docObj.title;
-            document.getElementById('doc-pages').textContent = `${docObj.pages} Pages`;
-            document.getElementById('doc-sentences').textContent = `${docObj.sentences.length} Sentences`;
-            document.getElementById('doc-est-time').textContent = `Est. ${docObj.estMinutes} mins`;
-        }
-
-        function renderReaderContent(sentences) {
-            const container = document.getElementById('reading-content-box');
-            container.innerHTML = '';
-            
-            let paraDiv = document.createElement('p');
-            paraDiv.className = 'mb-4';
-
-            sentences.forEach((s, i) => {
-                const span = document.createElement('span');
-                span.className = 'sentence-span cursor-pointer hover:text-brand-600 transition';
-                span.textContent = s.text + ' ';
-                span.onclick = () => {
-                    AppState.isPlaying = true;
-                    playSentence(i);
-                };
-                paraDiv.appendChild(span);
-
-                if ((i + 1) % 4 === 0) {
-                    container.appendChild(paraDiv);
-                    paraDiv = document.createElement('p');
-                    paraDiv.className = 'mb-4';
-                }
-            });
-            if (paraDiv.hasChildNodes()) container.appendChild(paraDiv);
-        }
-
-        function loadLibrary() {
-            if (!AppState.db) return;
-            const tx = AppState.db.transaction('books', 'readonly');
-            const store = tx.objectStore('books');
-            const req = store.getAll();
-
+        function loadLibraryGrid() {
+            if (!EngineState.db) return;
+            const tx = EngineState.db.transaction('books', 'readonly');
+            const req = tx.objectStore('books').getAll();
             req.onsuccess = () => {
                 const grid = document.getElementById('library-grid');
                 const empty = document.getElementById('library-empty');
                 grid.innerHTML = '';
-
                 if (req.result.length > 0) empty.classList.add('hidden');
-                
+
                 req.result.forEach(book => {
                     const card = document.createElement('div');
                     card.className = "card-theme bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 shadow-sm flex flex-col justify-between";
@@ -845,57 +982,80 @@
                             <div class="w-10 h-12 bg-brand-600 text-white rounded flex items-center justify-center font-bold text-xs">PDF</div>
                             <div>
                                 <h4 class="font-bold text-sm line-clamp-1">${book.title}</h4>
-                                <p class="text-xs text-gray-500">${book.sentences.length} Sentences</p>
+                                <p class="text-xs text-gray-500">${book.totalPages} Pages</p>
                             </div>
                         </div>
-                        <button class="resume-btn w-full py-2 bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 font-medium text-xs rounded-lg hover:bg-brand-100 transition">Resume Reading</button>
+                        <button class="resume-btn w-full py-2 bg-brand-50 dark:bg-brand-950/40 text-brand-600 dark:text-brand-400 font-medium text-xs rounded-lg hover:bg-brand-100 transition">Resume Audiobook</button>
                     `;
                     card.querySelector('.resume-btn').onclick = () => {
-                        AppState.currentDoc = book;
-                        AppState.sentences = book.sentences;
-                        displayDocumentMeta(book);
-                        renderReaderContent(book.sentences);
-                        switchTab('tab-home');
+                        EngineState.docMetadata = { id: book.id, title: book.title };
+                        EngineState.totalNumPages = book.totalPages;
+                        EngineState.processedPages = book.processedPages;
+                        EngineState.chunks = book.chunks;
+                        EngineState.currentChunkIdx = book.currentChunkIdx || 0;
+                        EngineState.currentSentenceIdx = book.currentSentenceIdx || 0;
+
+                        updateUIForLoadedDoc();
+                        updateConversionProgress();
+                        renderReaderChunkText();
                         document.getElementById('reader-view').classList.remove('hidden');
+                        switchTab('tab-home');
+                        setStartButtonState('ready');
                     };
                     grid.appendChild(card);
                 });
             };
         }
 
-        function setupEventListeners() {
-            // PDF Upload Input
-            document.getElementById('pdf-file-input').addEventListener('change', (e) => {
-                if (e.target.files[0]) processPDFFile(e.target.files[0]);
-            });
+        function setupEvents() {
+            // PDF File Selection
+            document.getElementById('pdf-file-input').onchange = (e) => {
+                if (e.target.files[0]) loadAndBootstrapPDF(e.target.files[0]);
+            };
 
-            // Start Reading Button
-            document.getElementById('start-reading-btn').onclick = () => {
+            // Start Listening Trigger
+            document.getElementById('start-listening-btn').onclick = () => {
                 document.getElementById('reader-view').classList.remove('hidden');
-                togglePlayPause();
+                renderReaderChunkText();
+                startPlayback();
             };
 
-            // Player Controls
-            document.getElementById('btn-play-pause').onclick = togglePlayPause;
-            document.getElementById('btn-stop-player').onclick = pausePlayback;
-            document.getElementById('btn-next-sentence').onclick = () => playSentence(AppState.currentIndex + 1);
-            document.getElementById('btn-prev-sentence').onclick = () => playSentence(AppState.currentIndex - 1);
-
-            document.getElementById('speed-selector').onchange = (e) => {
-                AppState.playbackRate = parseFloat(e.target.value);
-                if (AppState.isPlaying) playSentence(AppState.currentIndex);
+            // Playback Toggles
+            document.getElementById('mini-play-btn').onclick = () => {
+                if (EngineState.isPlaying) pausePlayback();
+                else startPlayback();
+            };
+            document.getElementById('exp-play-btn').onclick = () => {
+                if (EngineState.isPlaying) pausePlayback();
+                else startPlayback();
             };
 
-            document.getElementById('player-timeline').oninput = (e) => {
-                const targetIdx = Math.floor((e.target.value / 100) * AppState.sentences.length);
-                playSentence(targetIdx);
+            // Expanded Bottom Sheet Controls
+            document.getElementById('mini-player-info').onclick = () => {
+                document.getElementById('expanded-player').classList.remove('slide-down');
+                document.getElementById('expanded-player').classList.add('slide-up');
+            };
+            document.getElementById('btn-close-expanded').onclick = () => {
+                document.getElementById('expanded-player').classList.remove('slide-up');
+                document.getElementById('expanded-player').classList.add('slide-down');
             };
 
-            // Recorder Controls
-            document.getElementById('btn-toggle-record').onclick = () => {
-                if (!AppState.isRecording) startRecording();
-                else stopRecording();
+            // Skip Buttons
+            document.getElementById('mini-rewind-10').onclick = () => jumpSentence(-2);
+            document.getElementById('mini-forward-10').onclick = () => jumpSentence(2);
+            document.getElementById('exp-rewind').onclick = () => jumpSentence(-2);
+            document.getElementById('exp-forward').onclick = () => jumpSentence(2);
+            document.getElementById('exp-next').onclick = () => jumpSentence(1);
+            document.getElementById('exp-prev').onclick = () => jumpSentence(-1);
+
+            // Speed Control
+            document.getElementById('exp-speed-select').onchange = (e) => {
+                EngineState.playbackRate = parseFloat(e.target.value);
+                if (EngineState.isPlaying) playActiveSentence();
             };
+
+            // Studio Recording
+            document.getElementById('btn-toggle-record').onclick = toggleRecording;
             document.getElementById('btn-stop-record').onclick = stopRecording;
 
             // Navigation Tabs
@@ -905,7 +1065,13 @@
 
             // Theme Buttons
             document.querySelectorAll('[data-set-theme]').forEach(btn => {
-                btn.onclick = () => setTheme(btn.dataset.setTheme);
+                btn.onclick = () => {
+                    const theme = btn.dataset.setTheme;
+                    document.body.className = document.body.className.replace(/theme-\w+/g, '');
+                    if (theme === 'dark') document.documentElement.classList.add('dark');
+                    else document.documentElement.classList.remove('dark');
+                    if (theme === 'sepia' || theme === 'amoled') document.body.classList.add(`theme-${theme}`);
+                };
             });
         }
 
@@ -925,18 +1091,17 @@
                 }
             });
 
+            if (tabId === 'tab-library') loadLibraryGrid();
             if (tabId === 'tab-recorder') loadRecordingsList();
         }
 
-        function setTheme(theme) {
-            document.body.className = document.body.className.replace(/theme-\w+/g, '');
-            if (theme === 'dark') document.documentElement.classList.add('dark');
-            else document.documentElement.classList.remove('dark');
-
-            if (theme === 'sepia' || theme === 'amoled') {
-                document.body.classList.add(`theme-${theme}`);
-            }
-        }
+        // Initialize Application
+        document.addEventListener('DOMContentLoaded', async () => {
+            lucide.createIcons();
+            await initStorageDB();
+            initVoices();
+            setupEvents();
+        });
     </script>
 </body>
 </html>
